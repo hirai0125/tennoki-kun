@@ -1,0 +1,16 @@
+{
+ "name": "点の記くん",
+ "short_name": "点の記くん",
+ "description": "現在地や任意の点から、電子基準点・街区基準点・節点・補助点の位置と距離がわかるアプリ",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#123a5a",
+ "theme_color": "#123a5a",
+ "lang": "ja",
+ "icons": [
+  {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+ ]
+}

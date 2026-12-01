@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123a5a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>点の記くん</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: 現場の道具。手袋でも押せる大きさ、日差しでも読める濃さ
+   IDEA: 点の記と測量野帳。点名・座標・方向角を一枚で
+   PICTURE: 地図そのもの＋目標点を指す大きな矢印
+   COLOUR and TYPE: 濃紺の帯、白地、点種ごとの色。BIZ UDPゴシック
+   LAYOUT: 全画面地図、上に操作帯、下に近い点リスト／ナビ */
+:root{--navy:#123a5a;--ink:#14202b;--bg:#fff;--sub:#5b6b78;--line:#d5dde3;--acc:#ff6a00;--sheet:#ffffffee}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:16px/1.5 "BIZ UDPGothic","Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--bg)}
+button,select,input{font:inherit;color:inherit}
+#map{position:absolute;inset:0;z-index:1}
+.top{position:absolute;z-index:500;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;background:var(--navy);color:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.top h1{font-size:18px;margin:0 6px 0 2px;white-space:nowrap}
+.top input{flex:1 1 140px;height:44px;border-radius:10px;border:0;padding:0 12px;font-size:16px;color:var(--ink)}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.bg{background:#ffd24a;border-color:#ffd24a;color:#222}
+.btn.imp{background:var(--acc);border:2px solid #fff;color:#fff;display:inline-flex;align-items:center;gap:6px;font-size:17px;box-shadow:0 0 0 3px #ff6a0055;animation:pulse 2.4s ease-in-out 3}
+.btn.imp .plus{font-size:22px;line-height:1}
+@keyframes pulse{50%{box-shadow:0 0 0 8px #ff6a0022}}
+.drop{position:fixed;inset:0;z-index:1500;background:#ff6a00cc;color:#fff;display:none;place-items:center;font-size:28px;font-weight:700}
+.btn.dat{background:#fff;color:var(--navy);border:2px solid #fff;display:inline-flex;align-items:center;gap:6px;font-size:17px;box-shadow:0 2px 6px #0004}
+.btn.ghost{background:transparent;color:#fff;border-color:#ffffff66}
+.fab{position:absolute;z-index:500;right:12px;display:flex;flex-direction:column;gap:8px}
+.fab .btn{width:52px;height:52px;padding:0;font-size:13px;box-shadow:0 2px 8px #0003}
+.fab .btn.on{background:var(--navy);color:#fff}
+.sheet{position:absolute;z-index:600;left:0;right:0;bottom:0;background:var(--sheet);backdrop-filter:blur(6px);border-radius:16px 16px 0 0;box-shadow:0 -4px 18px #0003;padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);max-height:52vh;display:flex;flex-direction:column}
+.grab{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.here{font-size:13px;color:var(--sub);line-height:1.4}
+.here b{color:var(--ink);font-size:14px}
+.list{overflow-y:auto;margin-top:6px;border-top:1px solid var(--line)}
+.sheet.min .list,.sheet.min .chips{display:none}
+.row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:active{background:#0001}
+.arrow{width:40px;height:40px;border-radius:50%;background:#eef3f7;display:grid;place-items:center}
+.arrow svg{transition:transform .25s}
+.nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ty{font-size:12px;color:#fff;border-radius:6px;padding:1px 6px;margin-right:6px;white-space:nowrap}
+.dist{text-align:right;font-weight:700;white-space:nowrap}
+.dist small{display:block;font-weight:400;color:var(--sub);font-size:12px}
+.grab{flex:none}.chips{flex:none;display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px}
+.chip{flex:none;min-height:36px;border-radius:18px;border:2px solid var(--c);background:#fff;padding:0 10px;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.chip i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.chip.off{opacity:.4;border-style:dashed}
+.msn{width:26px;height:26px;border-radius:50%;background:#d81b60;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.msl{transform:translate(-50%,-50%);display:inline-block;background:#fff;color:#d81b60;border:2px solid #d81b60;border-radius:8px;padding:1px 6px;font-weight:700;font-size:13px;white-space:nowrap}
+#ms{flex:none}.sheet.msm{max-height:70vh}.sheet.msm .list{min-height:110px}.sheet.min #ms{display:none}.msbox{border:2px solid #d81b60;border-radius:12px;padding:8px;margin:6px 0;background:#fff5f8}
+.mshd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}.mshd b{color:#d81b60}
+.mst{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}.mst th,.mst td{border-bottom:1px solid #f3c4d4;padding:3px 4px;text-align:left;vertical-align:top}
+.mst .r{text-align:right;white-space:nowrap}.mst small{display:block;color:var(--sub);font-size:11px}.msbox .scroll{max-height:20vh;overflow:auto}
+#bMs.on{background:#d81b60;border-color:#d81b60;color:#fff}
+.undo{position:fixed;z-index:2100;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);background:#14202b;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:none;align-items:center;gap:10px;box-shadow:0 4px 16px #0006;max-width:94vw}
+.undo .btn{min-height:40px;background:#ffd24a;border-color:#ffd24a;color:#222}
+.btn.del{background:#c62828;border-color:#c62828;color:#fff}
+.empty{padding:16px 4px;color:var(--sub);font-size:15px}
+/* ナビ */
+.nav{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;padding-top:6px}
+.big{width:110px;height:110px;border-radius:50%;background:var(--navy);display:grid;place-items:center;grid-row:span 3}
+.big svg{transition:transform .25s}
+.nav .d{font-size:clamp(30px,9vw,44px);font-weight:700;line-height:1.05;white-space:nowrap}
+.nav .t{font-size:18px;font-weight:700}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;font-size:14px;margin:8px 0;overflow-y:auto}
+.kv dt{color:var(--sub)}.kv dd{margin:0;font-variant-numeric:tabular-nums}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts a{text-decoration:none;color:inherit;display:inline-flex;align-items:center}.acts a.pri{color:#fff}
+/* ダイアログ */
+.dlg{position:fixed;inset:0;z-index:1000;background:#0008;display:none;align-items:flex-end;justify-content:center}
+.dlg.show{display:flex}
+.box{background:#fff;width:min(720px,100%);max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+@media(min-width:760px){.dlg{align-items:center}.box{border-radius:16px}}
+.box h2{font-size:20px;margin:0 0 10px}
+.box h3{font-size:16px;margin:16px 0 6px}
+.box p{margin:6px 0;font-size:15px}
+.note{font-size:13px;color:var(--sub)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.grid2 label{font-size:13px;color:var(--sub);display:flex;flex-direction:column;gap:2px}
+select,.box input[type=text]{height:44px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:16px;background:#fff}
+.prev{overflow-x:auto;font-size:12px;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+.prev table{border-collapse:collapse}.prev td{border:1px solid #eee;padding:2px 6px;white-space:nowrap}
+.bglist{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.bglist button{min-height:56px;border-radius:10px;border:2px solid var(--line);background:#fff;font-weight:700;cursor:pointer}
+.bglist button.cur{border-color:var(--acc);background:#fff3e8}
+.ds{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.ds small{color:var(--sub)}
+.toast{position:fixed;z-index:2000;left:50%;top:80px;transform:translateX(-50%);background:#14202bee;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;display:none;max-width:90vw}
+.lbl{background:none;border:0;box-shadow:none;font-weight:700;font-size:12px;color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.lbl::before{display:none}
+.me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e866}
+@media(prefers-reduced-motion:reduce){.btn.imp{animation:none}.arrow svg,.big svg{transition:none}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="top">
+  <h1>点の記くん</h1>
+  <input id="q" type="search" placeholder="点名で検索" autocomplete="off">
+  <button class="btn bg" id="bBg">背景地図</button>
+  <label class="btn imp" id="bImp" title="CSV・SIMA・KML・KMZを読み込む"><span class="plus">＋</span>データ読込<input id="file2" type="file" accept=".csv,.txt,.sim,.SIM,.kml,.kmz,.KML,.KMZ" multiple hidden></label>
+  <button class="btn dat" id="bData" title="読み込んだデータの管理・収録データの更新"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>データ管理</button>
+</div>
+<div class="fab" id="fab">
+  <button class="btn" id="bLoc" title="現在地へ">現在地</button>
+  <button class="btn" id="bFollow" title="現在地を追いかける">追従</button>
+  <button class="btn" id="bCmp" title="方位センサー">方位</button>
+  <button class="btn" id="bMs" title="2点間・多点の距離を測る">計測</button>
+</div>
+<div class="sheet" id="sheet">
+  <div class="grab">
+    <div class="here" id="here">位置を取得しています…</div>
+    <button class="btn" id="bMin" style="min-height:36px">▼</button>
+  </div>
+  <div id="ms"></div>
+  <div class="chips" id="chips"></div>
+  <div class="list" id="list"></div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="undo" id="undo"><span id="undoMsg"></span><button class="btn" id="undoBtn">取り消す</button></div>
+<div class="drop" id="drop">ここにファイルを離すと読み込みます</div>
+
+<div class="dlg" id="dBg"><div class="box">
+  <h2>背景地図</h2>
+  <div class="bglist" id="bgl"></div>
+  <p class="note">国土地理院の地理院タイル・OpenStreetMapを使っています。</p>
+  <p style="text-align:right"><button class="btn" data-close>閉じる</button></p>
+</div></div>
+
+<div class="dlg" id="dData"><div class="box">
+  <h2>基準点データ</h2>
+  <p><label class="btn pri" style="display:inline-flex;align-items:center">ファイルを読み込む（CSV・SIMA・KML・KMZ）<input id="file" type="file" accept=".csv,.txt,.sim,.SIM,.kml,.kmz,.KML,.KMZ" multiple hidden></label></p>
+  <h3>国土地理院の基準点</h3><div class="grid2"><label>電子基準点・三角点・水準点<select id="gsiSel"><option value="1">地図の範囲を自動で表示</option><option value="0">表示しない</option></select></label></div><p class="note">地理院地図の「基準点」レイヤーから全国分をその場で取得します（通信が必要）。</p><h3>収録データ（近畿2府4県＋三重県）</h3><p class="note">地図を動かすと、表示範囲の府県のデータを自動で読み込みます。</p><div id="preList"></div><h3>自分で読み込んだデータ</h3><p class="note">節点・補助点・街区多角点などは G空間情報センターの「都市再生街区基本調査」CSV（市区町村コード別）がそのまま読めます。電子基準点・三角点・街区三角点は、基準点成果等閲覧サービスで調べた成果をCSV（点名, X, Y, 系 または 緯度, 経度）にして読み込んでください。</p>
+  <div id="dsList"></div>
+  <h3>設定</h3>
+  <div class="grid2">
+    <label>現在地の座標系（平面直角）<select id="keiSel"></select></label>
+    <label>リストに出す件数<select id="nSel"><option>20</option><option selected>50</option><option>100</option><option>300</option></select></label>
+  </div>
+  <h3>入手先</h3>
+  <p><a href="https://www.geospatial.jp/ckan/dataset/toshisaisei-toshibukanmin" target="_blank" rel="noopener">G空間情報センター（節点・補助点など）</a><br>
+  <a href="https://service.gsi.go.jp/kijunten/" target="_blank" rel="noopener">国土地理院 基準点成果等閲覧サービス</a></p>
+  <p style="text-align:right"><button class="btn del" id="bClear">読み込んだデータを全て削除</button> <button class="btn" data-close>閉じる</button></p>
+</div></div>
+
+<div class="dlg" id="dMap"><div class="box">
+  <h2>読み込み設定：<span id="mFile"></span></h2>
+  <div class="prev" id="mPrev"></div>
+  <div class="grid2">
+    <label>座標の種類<select id="mMode"><option value="xy">平面直角 X・Y</option><option value="ll">緯度・経度</option></select></label>
+    <label>点名の列<select id="mName"></select></label>
+    <label class="xy">X（北）の列<select id="mX"></select></label>
+    <label class="xy">Y（東）の列<select id="mY"></select></label>
+    <label class="ll">緯度の列<select id="mLat"></select></label>
+    <label class="ll">経度の列<select id="mLon"></select></label>
+    <label class="xy">系の列（任意）<select id="mKeiCol"></select></label>
+    <label class="xy">系（列が無いとき）<select id="mKei"></select></label>
+    <label>標高の列（任意）<select id="mH"></select></label>
+    <label>種別の列（任意）<select id="mTyCol"></select></label>
+    <label>種別（決まらないとき）<select id="mTy"></select></label>
+    <label>データ名<input type="text" id="mDs"></label><label>同じ名前のデータ<select id="mRep"><option value="1">置き換える（更新）</option><option value="0">別に追加する</option></select></label>
+  </div>
+  <p class="note" id="mInfo"></p>
+  <p style="text-align:right"><button class="btn" data-close>やめる</button> <button class="btn pri" id="mOk">読み込む</button></p>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+/* ===== 平面直角座標 ⇔ 緯度経度（GRS80・国土地理院の計算式）===== */
+const ORG=[null,[33,129.5],[33,131],[36,132+10/60],[33,133.5],[36,134+20/60],[36,136],[36,137+10/60],[36,138.5],[36,139+50/60],[40,140+50/60],[44,140.25],[44,142.25],[44,144.25],[26,142],[26,127.5],[26,124],[26,131],[20,136],[26,154]];
+const ROMA=['','Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','ⅩⅠ','ⅩⅡ','ⅩⅢ','ⅩⅣ','ⅩⅤ','ⅩⅥ','ⅩⅦ','ⅩⅧ','ⅩⅨ'];
+const GA=6378137,GF=1/298.257222101,M0=0.9999,n=GF/(2-GF);
+const n2=n*n,n3=n2*n,n4=n3*n,n5=n4*n,n6=n5*n;
+const AA=[1+n2/4+n4/64,-1.5*(n-n3/8-n5/64),15/16*(n2-n4/4),-35/48*(n3-5/16*n5),315/512*n4,-693/1280*n5];
+const AL=[0,n/2-2/3*n2+5/16*n3+41/180*n4-127/288*n5,13/48*n2-3/5*n3+557/1440*n4+281/630*n5,61/240*n3-103/140*n4+15061/26880*n5,49561/161280*n4-179/168*n5,34729/80640*n5];
+const BE=[0,n/2-2/3*n2+37/96*n3-1/360*n4-81/512*n5,1/48*n2+1/15*n3-437/1440*n4+46/105*n5,17/480*n3-37/840*n4-209/4480*n5,4397/161280*n4-11/504*n5,4583/161280*n5];
+const DE=[0,2*n-2/3*n2-2*n3+116/45*n4+26/45*n5-2854/675*n6,7/3*n2-8/5*n3-227/45*n4+2704/315*n5+2323/945*n6,56/15*n3-136/35*n4-1262/105*n5+73814/2835*n6,4279/630*n4-332/35*n5-399572/14175*n6,4174/315*n5-144838/6237*n6,601676/22275*n6];
+const AB=M0*GA/(1+n)*AA[0],R=Math.PI/180;
+const Sphi=p=>{let s=AA[0]*p;for(let j=1;j<=5;j++)s+=AA[j]*Math.sin(2*j*p);return M0*GA/(1+n)*s};
+function xy2ll(x,y,k){const[p0,l0]=ORG[k];const xi=(x+Sphi(p0*R))/AB,et=y/AB;let xi2=xi,et2=et;
+ for(let j=1;j<=5;j++){xi2-=BE[j]*Math.sin(2*j*xi)*Math.cosh(2*j*et);et2-=BE[j]*Math.cos(2*j*xi)*Math.sinh(2*j*et)}
+ const chi=Math.asin(Math.sin(xi2)/Math.cosh(et2));let p=chi;for(let j=1;j<=6;j++)p+=DE[j]*Math.sin(2*j*chi);
+ return[p/R,l0+Math.atan2(Math.sinh(et2),Math.cos(xi2))/R]}
+function ll2xy(lat,lon,k){const[p0,l0]=ORG[k];const p=lat*R,dl=(lon-l0)*R,s=2*Math.sqrt(n)/(1+n);
+ const t=Math.sinh(Math.atanh(Math.sin(p))-s*Math.atanh(s*Math.sin(p))),tb=Math.sqrt(1+t*t);
+ const xi=Math.atan2(t,Math.cos(dl)),et=Math.atanh(Math.sin(dl)/tb);let x=xi,y=et;
+ for(let j=1;j<=5;j++){x+=AL[j]*Math.sin(2*j*xi)*Math.cosh(2*j*et);y+=AL[j]*Math.cos(2*j*xi)*Math.sinh(2*j*et)}
+ return[AB*x-Sphi(p0*R),AB*y]}
+/* 近距離の距離・方位（楕円体の局所近似、数km以内で十分な精度）*/
+function distBear(a1,o1,a2,o2){const v=vin(a1,o1,a2,o2);if(v)return v;const e2=GF*(2-GF),p=(a1+a2)/2*R,w=Math.sqrt(1-e2*Math.sin(p)**2);
+ const M=GA*(1-e2)/w**3,N=GA/w,dn=(a2-a1)*R*M,de=(o2-o1)*R*N*Math.cos(p);
+ return[Math.hypot(dn,de),(Math.atan2(de,dn)/R+360)%360]}
+function vin(a1,o1,a2,o2){if(a1===a2&&o1===o2)return[0,0];const a=GA,f=GF,b=a*(1-f),L0=(o2-o1)*R,U1=Math.atan((1-f)*Math.tan(a1*R)),U2=Math.atan((1-f)*Math.tan(a2*R));
+ const sU1=Math.sin(U1),cU1=Math.cos(U1),sU2=Math.sin(U2),cU2=Math.cos(U2);let l=L0,lp,it=0,sS,cS,sg,sA,c2A,c2m;
+ do{const sl=Math.sin(l),cl=Math.cos(l);sS=Math.sqrt((cU2*sl)**2+(cU1*sU2-sU1*cU2*cl)**2);if(sS===0)return[0,0];cS=sU1*sU2+cU1*cU2*cl;sg=Math.atan2(sS,cS);
+  sA=cU1*cU2*sl/sS;c2A=1-sA*sA;c2m=c2A?cS-2*sU1*sU2/c2A:0;const C=f/16*c2A*(4+f*(4-3*c2A));lp=l;l=L0+(1-C)*f*sA*(sg+C*sS*(c2m+C*cS*(-1+2*c2m*c2m)))}while(Math.abs(l-lp)>1e-12&&++it<200);
+ if(it>=200)return null;const u2=c2A*(a*a-b*b)/(b*b),A=1+u2/16384*(4096+u2*(-768+u2*(320-175*u2))),B=u2/1024*(256+u2*(-128+u2*(74-47*u2)));
+ const dS=B*sS*(c2m+B/4*(cS*(-1+2*c2m*c2m)-B/6*c2m*(-3+4*sS*sS)*(-3+4*c2m*c2m)));const d=b*A*(sg-dS);
+ const az=Math.atan2(cU2*Math.sin(l),cU1*sU2-sU1*cU2*Math.cos(l))/R;return[d,(az+360)%360]}
+const DIR16=['北','北北東','北東','東北東','東','東南東','南東','南南東','南','南南西','南西','西南西','西','西北西','北西','北北西'];
+const dir16=b=>DIR16[Math.round(b/22.5)%16];
+const fmtD=d=>d<1000?d.toFixed(d<100?1:0)+' m':(d/1000).toFixed(2)+' km';
+const dms=v=>{const s=v<0?'-':'';v=Math.abs(v);const d=Math.floor(v),m=Math.floor((v-d)*60),ss=((v-d)*60-m)*60;return`${s}${d}°${String(m).padStart(2,'0')}′${ss.toFixed(3).padStart(6,'0')}″`};
+
+/* ===== 種別 ===== */
+const TYPES=[['電子基準点','#d4145a'],['三角点','#222'],['街区三角点','#1565c0'],['街区多角点','#00897b'],['節点','#ef6c00'],['補助点','#7e57c2'],['官民基準点','#5d4037'],['公共基準点','#00838f'],['水準点','#8d6e3f'],['その他','#78909c']];
+const TCOL=Object.fromEntries(TYPES);
+function guessType(s,def){s=String(s||'');
+ if(/電子/.test(s))return'電子基準点';if(/節点/.test(s))return'節点';if(/補助/.test(s))return'補助点';
+ if(/官民|都市官/.test(s))return'官民基準点';if(/街区三角/.test(s))return'街区三角点';if(/街区多角/.test(s))return'街区多角点';
+ if(/水準/.test(s))return'水準点';if(/三角/.test(s))return'三角点';if(/多角|公共|基準点/.test(s))return'公共基準点';return def}
+
+/* ===== 保存（IndexedDB）===== */
+let db=null;
+const idb=()=>new Promise(r=>{try{const q=indexedDB.open('kijunten-sagashi',1);q.onupgradeneeded=()=>q.result.createObjectStore('ds',{keyPath:'id'});q.onsuccess=()=>{db=q.result;r()};q.onerror=()=>r()}catch(e){r()}});
+const tx=(m,f)=>new Promise(r=>{if(!db)return r();try{const t=db.transaction('ds',m);const q=f(t.objectStore('ds'));t.oncomplete=()=>r(q&&q.result);t.onerror=()=>r()}catch(e){r()}});
+const ls={get(k,d){try{const v=localStorage.getItem('kjs_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kjs_'+k,JSON.stringify(v))}catch(e){}}};
+
+/* ===== 状態 ===== */
+const MS={on:false,pts:[]};
+const S={ds:[],pts:[],me:null,acc:null,heading:null,target:null,follow:ls.get('follow',true),off:new Set(ls.get('off',[])),q:'',kei:ls.get('kei',0),nList:ls.get('n',50),min:false};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=(m,ms=2600)=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms)};
+
+/* ===== 地図 ===== */
+const gsi=(id,ext,max)=>L.tileLayer(`https://cyberjapandata.gsi.go.jp/xyz/${id}/{z}/{x}/{y}.${ext}`,{maxZoom:20,maxNativeZoom:max,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>'});
+const BG=[['標準地図',gsi('std','png',18)],['淡色地図',gsi('pale','png',18)],['写真',gsi('seamlessphoto','jpg',18)],['白地図',gsi('blank','png',14)],['OpenStreetMap',L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap contributors'})]];
+const map=L.map('map',{zoomControl:false,preferCanvas:true}).setView(ls.get('view',[34.45,135.57]),ls.get('zoom',14));
+let bgi=ls.get('bg',0);BG[bgi][1].addTo(map);
+L.control.zoom({position:'topleft'}).addTo(map);
+L.control.scale({imperial:false,position:'topleft'}).addTo(map);
+const ptLayer=L.layerGroup().addTo(map),lineL=L.layerGroup().addTo(map);
+let meM=null,accC=null;
+function centerOn(ll,z){const off=($('sheet').offsetHeight-(document.querySelector('.top').offsetHeight))/2;const zz=z??map.getZoom();const pt=map.project(ll,zz).add([0,off]);map.setView(map.unproject(pt,zz),zz,{animate:false})}
+map.on('moveend',()=>{const c=map.getCenter();ls.set('view',[c.lat,c.lng]);ls.set('zoom',map.getZoom());drawPts();if(typeof preCheck==='function'){preCheck();gsiCheck()}});
+map.on('click',e=>{if(MS.on)msAdd(e.latlng.lat,e.latlng.lng)});
+map.on('dragstart',()=>{if(S.follow){S.follow=false;ls.set('follow',false);fabState()}});
+
+function topOffset(){document.querySelector('.leaflet-top').style.top=(document.querySelector('.top').offsetHeight+6)+'px';$('fab').style.top=(document.querySelector('.top').offsetHeight+12)+'px'}
+
+function drawPts(){ptLayer.clearLayers();const b=map.getBounds().pad(0.2),z=map.getZoom();let c=0;
+ for(const p of S.pts){if(S.off.has(p.type)||!b.contains([p.lat,p.lon]))continue;if(++c>4000)break;
+  const tg=S.target===p;const m=L.circleMarker([p.lat,p.lon],{radius:tg?10:(p.type==='電子基準点'?8:6),color:tg?'#ff6a00':'#fff',weight:tg?4:2,fillColor:TCOL[p.type]||'#78909c',fillOpacity:1});
+  m.on('click',e=>{L.DomEvent.stopPropagation(e);if(MS.on)msAdd(p.lat,p.lon,p.name,p);else select(p)});if(z>=17||tg)m.bindTooltip(esc(p.name),{permanent:true,direction:'right',className:'lbl',offset:[6,0]});m.addTo(ptLayer)}}
+
+/* ===== 現在地 ===== */
+function startGeo(){if(!navigator.geolocation){$('here').textContent='この端末では位置情報が使えません';return}
+ navigator.geolocation.watchPosition(pos=>{const{latitude:a,longitude:o,accuracy:ac}=pos.coords;const first=!S.me;S.me=[a,o];S.acc=ac;
+  if(!meM){meM=L.marker(S.me,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),interactive:false,zIndexOffset:1000}).addTo(map);accC=L.circle(S.me,{radius:ac,color:'#1a73e8',weight:1,fillOpacity:.08,interactive:false}).addTo(map)}
+  else{meM.setLatLng(S.me);accC.setLatLng(S.me).setRadius(ac)}
+  render();if(first||S.follow)centerOn(S.me,first?Math.max(map.getZoom(),16):map.getZoom());
+  if(first)preCheck();gsiCheck()},err=>{$('here').textContent=err.code===1?'位置情報が許可されていません。ブラウザの設定で許可してください':'位置を取得できません（'+err.message+'）'},{enableHighAccuracy:true,maximumAge:2000,timeout:20000})}
+
+function curKei(){if(S.kei)return S.kei;if(!S.me)return 6;let best=null,bd=1e18;for(const p of S.pts){if(!p.kei)continue;const d=(p.lat-S.me[0])**2+(p.lon-S.me[1])**2;if(d<bd){bd=d;best=p}}
+ if(best)return best.kei;let k=6,kd=1e18;for(let i=1;i<=19;i++){const d=(ORG[i][0]-S.me[0])**2+(ORG[i][1]-S.me[1])**2;if(d<kd){kd=d;k=i}}return k}
+
+/* ===== 方位センサー ===== */
+let cmpOn=false;
+function onOri(e){let h=null;if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)h=360-e.alpha;if(h==null)return;
+ const o=(screen.orientation&&screen.orientation.angle)||0;S.heading=(h+o+360)%360;rotArrows()}
+async function toggleCmp(){if(cmpOn){removeEventListener('deviceorientationabsolute',onOri);removeEventListener('deviceorientation',onOri);cmpOn=false;S.heading=null;fabState();render();return}
+ try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){toast('方位センサーが許可されませんでした');return}}}catch(e){}
+ if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',onOri);else addEventListener('deviceorientation',onOri);
+ cmpOn=true;fabState();toast('方位センサーON：矢印がスマホの向きに合わせて回ります（目安です。8の字に振ると補正されます）',4000)}
+function rotArrows(){for(const el of document.querySelectorAll('[data-b]')){const b=+el.dataset.b;el.style.transform=`rotate(${b-((origin()&&origin().pin)?0:(S.heading??0))}deg)`}}
+const ARW=(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M12 2 L19 21 L12 17 L5 21 Z" fill="${c}"/></svg>`;
+
+/* ===== 起点（現在地 or 計測の起点）===== */
+function origin(){if(MS.on&&MS.pts.length){const p=MS.pts[0];return{ll:[p.lat,p.lon],pin:true,name:p.name}}return S.me?{ll:S.me,pin:false,name:'現在地'}:null}
+/* ===== 計測 ===== */
+const msLayer=L.layerGroup().addTo(map);
+function msAdd(lat,lon,name,ref){MS.pts.push({lat,lon,name:name||('点'+(MS.pts.length+1)),ref});drawMs();render()}
+function drawMs(){msLayer.clearLayers();if(!MS.on)return;const ll=MS.pts.map(p=>[p.lat,p.lon]);
+ if(ll.length>1)L.polyline(ll,{color:'#d81b60',weight:4,interactive:false}).addTo(msLayer);
+ MS.pts.forEach((p,i)=>{L.marker([p.lat,p.lon],{interactive:false,icon:L.divIcon({className:'',html:`<div class="msn">${i?i+1:'起'}</div>`,iconSize:[26,26],iconAnchor:[13,13]})}).addTo(msLayer);
+  if(i){const q=MS.pts[i-1],[d]=distBear(q.lat,q.lon,p.lat,p.lon);L.marker([(q.lat+p.lat)/2,(q.lon+p.lon)/2],{interactive:false,icon:L.divIcon({className:'',html:`<div class="msl">${fmtM(d)}</div>`,iconSize:[0,0]})}).addTo(msLayer)}})}
+const fmtM=d=>d<1000?d.toFixed(2)+' m':(d/1000).toFixed(3)+' km';
+function msPanel(){if(!MS.on)return'';const k=curKei();let tot=0;
+ const rows=MS.pts.map((p,i)=>{const[x,y]=ll2xy(p.lat,p.lon,k);let seg='',fromO='';
+  if(i){const q=MS.pts[i-1],[d,b]=distBear(q.lat,q.lon,p.lat,p.lon);tot+=d;const o=MS.pts[0],[d0]=distBear(o.lat,o.lon,p.lat,p.lon);seg=`${fmtM(d)}<small>${dir16(b)} ${b.toFixed(1)}°</small>`;fromO=`${fmtM(d0)}`}
+  return`<tr><td>${i?i+1:'起'}</td><td>${esc(p.name)}<small>X ${x.toFixed(2)} Y ${y.toFixed(2)}</small></td><td class="r">${seg||'—'}</td><td class="r">${fromO||'—'}</td></tr>`}).join('');
+ return`<div class="msbox"><div class="mshd"><b>距離計測</b><span>${MS.pts.length?`合計 <b>${fmtM(tot)}</b>（${ROMA[k]}系）`:'地図か基準点をタップして起点を決めてください'}</span></div>
+ ${MS.pts.length?`<div class="scroll"><table class="mst"><tr><th>#</th><th>点</th><th class="r">前の点から</th><th class="r">起点から</th></tr>${rows}</table></div>`:''}
+ <div class="acts"><button class="btn" id="msUndo">1つ戻す</button><button class="btn" id="msClr">やり直す</button>${S.me?'<button class="btn" id="msMe">現在地を追加</button>':''}<button class="btn pri" id="msEnd">計測を終わる</button></div>
+ <p class="note" style="margin:4px 0 0">一覧の距離・方位は${MS.pts.length?'<b>起点</b>':'現在地'}からです。基準点をタップするとその点に吸着します。</p></div>`}
+function msToggle(on){MS.on=on;if(!on)MS.pts=[];if(on&&S.target){S.target=null;lineL.clearLayers()}S.min=false;drawMs();render();drawPts();fabState();if(on)toast('計測モード：地図か基準点をタップしてください',3000)}
+/* ===== 描画 ===== */
+function nearest(){const O=origin();if(!O)return[];const q=S.q.trim().toLowerCase(),[ma,mo]=O.ll;
+ for(const w of q?[999]:[0.03,0.1,0.4,999]){const out=[];
+  for(const p of S.pts){if(Math.abs(p.lat-ma)>w||Math.abs(p.lon-mo)>w*1.2)continue;if(S.off.has(p.type))continue;if(q&&!p.name.toLowerCase().includes(q))continue;out.push(p)}
+  if(out.length>=S.nList||w===999){const r=out.map(p=>{const[d,b]=distBear(ma,mo,p.lat,p.lon);return{p,d,b}});r.sort((a,b)=>a.d-b.d);if(w!==999&&r[S.nList-1].d>w*100000)continue;return r.slice(0,S.nList)}}}
+
+function hereLine(){const O=origin();if(!O)return'';const k=curKei(),[x,y]=ll2xy(O.ll[0],O.ll[1],k);
+ if(O.pin)return`<b>起点：${esc(O.name)}</b>　${ROMA[k]}系 X=${x.toFixed(2)} Y=${y.toFixed(2)}`;
+ return`<b>現在地</b> 精度±${S.acc.toFixed(0)}m　${ROMA[k]}系 X=${x.toFixed(2)} Y=${y.toFixed(2)}${S.heading!=null?`　向き ${S.heading.toFixed(0)}°`:''}`}
+
+function render(){const sh=$('sheet');sh.classList.toggle('min',S.min);sh.classList.toggle('msm',MS.on);$('bMin').textContent=S.min?'▲':'▼';
+ if(S.target)return renderNav();
+ $('here').innerHTML=origin()?hereLine():'位置を取得しています…';$('ms').innerHTML=msPanel();
+ const cnt={};for(const p of S.pts)cnt[p.type]=(cnt[p.type]||0)+1;$('chips').innerHTML=TYPES.map(([t,c])=>{const k=cnt[t]||0;return k?`<button class="chip${S.off.has(t)?' off':''}" style="--c:${c}" data-t="${t}"><i></i>${t} ${k}</button>`:''}).join('');
+ const L2=$('list');
+ if(!S.pts.length){L2.innerHTML='<div class="empty">基準点データがまだありません。地図を近畿・三重の範囲へ動かすか、上のオレンジ色の「＋データ読込」からファイルを読み込んでください。</div>';return}
+ if(!origin()){L2.innerHTML='<div class="empty">現在地を待っています。点をタップすると詳細が見られます。</div>';return}
+ const r=nearest();S.rows=r;
+ L2.innerHTML=r.length?r.map(({p,d,b},i)=>`<div class="row" data-i="${i}"><div class="arrow"><span data-b="${b}" style="display:inline-block">${ARW(26,TCOL[p.type])}</span></div><div><div class="nm">${esc(p.name)}</div><div><span class="ty" style="background:${TCOL[p.type]}">${esc(p.type)}</span><span class="note">${dir16(b)} ${b.toFixed(0)}°</span></div></div><div class="dist">${fmtD(d)}<small>${esc(p.dsName)}</small></div></div>`).join(''):'<div class="empty">該当する点がありません</div>';
+ rotArrows()}
+
+function renderNav(){const p=S.target;$('chips').innerHTML='';const k=p.kei||curKei();let html='';
+ const pxy=p.x!=null&&p.kei?[p.x,p.y]:ll2xy(p.lat,p.lon,k);
+ const O=origin();if(O){const[d,b]=distBear(O.ll[0],O.ll[1],p.lat,p.lon),[mx,my]=ll2xy(O.ll[0],O.ll[1],k);
+  const near=!O.pin&&d<Math.max(5,S.acc||0);
+  html=`<div class="nav"><div class="big"><span data-b="${b}" style="display:inline-block">${ARW(70,near?'#7CFC9A':'#fff')}</span></div>
+  <div class="d">${fmtD(d)}</div><div class="t">${dir16(b)}・${b.toFixed(1)}°</div>
+  <div class="note">${O.pin?`起点「${esc(O.name)}」から`:`${near?'<b style="color:#0a7d2c">この近くです。</b>':''}GPS精度±${S.acc.toFixed(0)}m${S.heading==null?'・方位は真北基準（「方位」でスマホの向きに連動）':''}`}</div></div>
+  <dl class="kv"><dt>${O.pin?'起点':'現在地'}→点</dt><dd>ΔX ${(pxy[0]-mx>=0?'+':'')}${(pxy[0]-mx).toFixed(2)}　ΔY ${(pxy[1]-my>=0?'+':'')}${(pxy[1]-my).toFixed(2)} m（${ROMA[k]}系）</dd>`}
+ else html='<dl class="kv">';
+ html+=`<dt>点名</dt><dd><b>${esc(p.name)}</b>${p.bad?' <b style="color:#c00">成果不良</b>':''}　<span class="ty" style="background:${TCOL[p.type]}">${esc(p.type)}</span></dd>
+ <dt>座標（${ROMA[k]}系）</dt><dd>X ${pxy[0].toFixed(3)}　Y ${pxy[1].toFixed(3)}${p.h!=null&&p.h!==''?`　H ${esc(p.h)}`:''}</dd>
+ <dt>緯度経度</dt><dd>${dms(p.lat)}　${dms(p.lon)}</dd>${p.loc?`<dt>所在地</dt><dd>${esc(p.loc)}</dd>`:''}${p.sub?`<dt>区分</dt><dd>${esc(p.sub)}</dd>`:''}${p.date?`<dt>測量年月日</dt><dd>${esc(p.date)}</dd>`:''}${p.code?`<dt>基準点コード</dt><dd>${esc(p.code)}</dd>`:''}<dt>データ</dt><dd>${esc(p.dsName)}</dd></dl>
+ <div class="acts"><button class="btn" id="nBack">一覧へ戻る</button>
+ <a class="btn pri" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(7)},${p.lon.toFixed(7)}&travelmode=walking">Googleマップでナビ</a>
+ <a class="btn" target="_blank" rel="noopener" href="https://maps.gsi.go.jp/#18/${p.lat.toFixed(6)}/${p.lon.toFixed(6)}/">地理院地図</a>
+ <button class="btn" id="nCopy">座標コピー</button>${S.ds.some(d=>d.id===p.ds)?`<button class="btn del" id="nDel">このデータ「${esc(p.dsName)}」を削除</button>`:''}${p.code?`<a class="btn" target="_blank" rel="noopener" href="https://service.gsi.go.jp/kijunten/app/map/">基準点成果等閲覧サービス</a>`:''}</div>`;
+ $('here').innerHTML=origin()?hereLine():'位置を取得しています…';$('ms').innerHTML='';$('list').innerHTML=html;rotArrows();
+ lineL.clearLayers();if(origin())L.polyline([origin().ll,[p.lat,p.lon]],{color:'#ff6a00',weight:3,dashArray:'8 6',interactive:false}).addTo(lineL)}
+
+function select(p){S.target=p;S.min=false;render();drawPts();requestAnimationFrame(()=>{const sh=$('sheet').offsetHeight,tp=document.querySelector('.top').offsetHeight;const bb=origin()?L.latLngBounds([origin().ll,[p.lat,p.lon]]):L.latLngBounds([[p.lat,p.lon],[p.lat,p.lon]]);map.fitBounds(bb,{paddingTopLeft:[50,tp+40],paddingBottomRight:[70,sh+40],maxZoom:19})});S.follow=false;fabState()}
+function unselect(){S.target=null;lineL.clearLayers();render();drawPts()}
+function fabState(){$('bMs').classList.toggle('on',MS.on);$('bFollow').classList.toggle('on',S.follow);$('bCmp').classList.toggle('on',cmpOn)}
+
+/* ===== 読み込み ===== */
+function decode(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf).replace(/^﻿/,'')}catch(e){return new TextDecoder('shift_jis').decode(buf)}}
+const z2h=s=>String(s??'').replace(/[０-９．－，＋]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[−ー‐]/g,'-').trim();
+const num=s=>{const v=parseFloat(z2h(s).replace(/,/g,''));return isFinite(v)?v:null};
+function parseKei(s){s=z2h(s).replace(/系|第/g,'').trim();if(/^\d+$/.test(s))return+s;const u=s.toUpperCase().replace(/Ⅰ/g,'I').replace(/Ⅱ/g,'II').replace(/Ⅲ/g,'III').replace(/Ⅳ/g,'IV').replace(/Ⅴ/g,'V').replace(/Ⅵ/g,'VI').replace(/Ⅶ/g,'VII').replace(/Ⅷ/g,'VIII').replace(/Ⅸ/g,'IX').replace(/Ⅹ/g,'X');
+ const m={I:1,V:5,X:10};let t=0;for(let i=0;i<u.length;i++){const a=m[u[i]],b=m[u[i+1]];if(!a)return null;t+=b>a?-a:a}return t>=1&&t<=19?t:null}
+function parseAng(s){s=z2h(s);if(/[°度]/.test(s)||/\s/.test(s)){const m=s.match(/-?\d+(\.\d+)?/g);if(!m)return null;const[d,mi=0,se=0]=m.map(Number);return Math.sign(d||1)*(Math.abs(d)+mi/60+se/3600)}
+ const v=num(s);if(v==null)return null;if(Math.abs(v)>1000){const a=Math.abs(v),d=Math.floor(a/10000),mi=Math.floor(a/100)%100,se=a-d*10000-mi*100;return Math.sign(v)*(d+mi/60+se/3600)}return v}
+function splitCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+ if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+ else if(c==='"')q=true;else if(c===','||c==='\t'){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(v=>v.trim()!==''))rows.push(row);row=[]}else f+=c}
+ row.push(f);if(row.some(v=>v.trim()!==''))rows.push(row);return rows}
+
+let pend=null;const fq=[];
+async function onFiles(files){for(const f of files)fq.push(f);if(!pend)nextFile()}
+async function nextFile(){const f=fq.shift();if(!f){pend=null;return}
+ try{if(/\.kmz$/i.test(f.name)){const ents=await unzip(new Uint8Array(await f.arrayBuffer()));const k=ents.find(e=>/\.kml$/i.test(e.name));if(!k){toast(f.name+'：KMZの中にKMLがありません');return nextFile()}return openMap(f.name,kmlRows(decode(k.data)),'kml')}
+ if(/\.kml$/i.test(f.name))return openMap(f.name,kmlRows(decode(await f.arrayBuffer())),'kml')}catch(e){toast(f.name+'：読み込めませんでした（'+e.message+'）',4000);return nextFile()}
+ const txt=decode(await f.arrayBuffer());
+ if(/\.sim$/i.test(f.name)||/^\s*G00,/m.test(txt)&&/^\s*A01,/m.test(txt))return openMap(f.name,simaRows(txt),true);
+ openMap(f.name,splitCSV(txt),false)}
+async function unzip(b){const dv=new DataView(b.buffer,b.byteOffset,b.byteLength);let e=b.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('ZIP形式ではありません');
+ const n=dv.getUint16(e+10,true);let o=dv.getUint32(e+16,true);const out=[];
+ for(let i=0;i<n;i++){const m=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),fl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lh=dv.getUint32(o+42,true);
+  const name=new TextDecoder().decode(b.subarray(o+46,o+46+fl));o+=46+fl+xl+cl;if(!/\.kml$/i.test(name))continue;
+  const st=lh+30+dv.getUint16(lh+26,true)+dv.getUint16(lh+28,true);let d=b.subarray(st,st+cs);
+  if(m===8)d=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());out.push({name,data:d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength)})}return out}
+function kmlRows(t){const x=new DOMParser().parseFromString(t,'text/xml');const r=[['点名','緯度','経度','標高','種別']];
+ const txt=(el,tag)=>{const c=[...el.children].find(c=>c.localName===tag);return c?c.textContent.trim():''};
+ for(const pm of x.getElementsByTagNameNS('*','Placemark')){const nm=txt(pm,'name');let hint=txt(pm,'description').replace(/<[^>]+>/g,' ').slice(0,80);
+  for(let f=pm.parentElement;f;f=f.parentElement)if(f.localName==='Folder'||f.localName==='Document'){hint=txt(f,'name')+' '+hint;break}
+  const pts=[...pm.getElementsByTagNameNS('*','Point')];
+  for(const pt of pts){const c=[...pt.getElementsByTagNameNS('*','coordinates')][0];if(!c)continue;const[lo,la,al]=c.textContent.trim().split(/[\s,]+/);r.push([nm,la,lo,al||'',hint])}}
+ return r}
+function simaRows(t){const r=[['点名','X','Y','標高']];for(const l of t.split(/\r?\n/)){const c=l.split(',');if(c[0].trim()==='A01'&&c.length>=5)r.push([c[2].trim()||c[1].trim(),c[3],c[4],c[5]||''])}return r}
+
+function openMap(fname,rows,sima){const kml=sima==='kml';if(rows.length<2){toast(fname+(kml?'：ポイントが見つかりません（線や面だけのKMLは対象外です）':'：読み込める行がありません'),4000);return nextFile()}
+ let hi=rows.findIndex((r,i)=>i<15&&r.some(v=>/[XxＸ緯]|座標|点名|名称/.test(v))&&!r.every(v=>num(v)!=null));let hdr;
+ if(hi<0){hi=-1;hdr=rows[0].map((_,i)=>'列'+(i+1))}else hdr=rows[hi].map((v,i)=>v.trim()||'列'+(i+1));
+ const data=rows.slice(hi+1);pend={fname,hdr,data};
+ const opt=(sel,none)=>{$(sel).innerHTML=(none?'<option value="-1">（なし）</option>':'')+hdr.map((h,i)=>`<option value="${i}">${esc(h)}</option>`).join('')};
+ ['mName','mX','mY','mLat','mLon'].forEach(s=>opt(s,false));['mKeiCol','mH','mTyCol'].forEach(s=>opt(s,true));
+ const find=(re,ex)=>{let i=hdr.findIndex(h=>re.test(h)&&!(ex&&ex.test(h)));return i};
+ const fx=find(/補正後.*[XＸ]/),fy=find(/補正後.*[YＹ]/);
+ const set=(s,i,d)=>{$(s).value=String(i>=0?i:d)};
+ set('mName',find(/点名|名称|点番号|番号|名/),0);
+ set('mX',fx>=0?fx:find(/^[XxＸ]|[XＸ]座標|X\(|ｘ/),1);set('mY',fy>=0?fy:find(/^[YyＹ]|[YＹ]座標|Y\(|ｙ/),2);
+ set('mLat',find(/緯度|lat/i),1);set('mLon',find(/経度|lon/i),2);
+ set('mKeiCol',find(/系/,/座標$/),-1);set('mH',find(/標高|高さ|^H$|^Z$/),-1);set('mTyCol',find(/種別|点種|区分|種類|等級/),-1);
+ $('mMode').value=find(/緯度|lat/i)>=0&&find(/^[XxＸ]|[XＸ]座標/)<0?'ll':'xy';
+ $('mKei').innerHTML=ROMA.slice(1).map((r,i)=>`<option value="${i+1}">${r}系</option>`).join('');$('mKei').value=String(S.kei||ls.get('lastKei',6));
+ let dt=/^H_/i.test(fname)?'補助点':/^T_/i.test(fname)?'街区多角点':guessType(fname,'その他');
+ $('mTy').innerHTML=TYPES.map(([t])=>`<option>${t}</option>`).join('');$('mTy').value=dt;
+ $('mDs').value=fname.replace(/\.[^.]+$/,'');$('mFile').textContent=fname;
+ $('mPrev').innerHTML='<table>'+[hdr,...data.slice(0,5)].map((r,i)=>'<tr>'+r.map(v=>i?`<td>${esc(v)}</td>`:`<td><b>${esc(v)}</b></td>`).join('')+'</tr>').join('')+'</table>';
+ $('mInfo').textContent=`${data.length}行。${kml?'KML/KMZのポイント（Placemark）を読み取りました。':sima?'SIMAのA01（座標）を読み取りました。':''}列の割り当てと系・種別を確認して「読み込む」を押してください。`;
+ modeVis();$('dMap').classList.add('show')}
+function modeVis(){const ll=$('mMode').value==='ll';document.querySelectorAll('#dMap .xy').forEach(e=>e.style.display=ll?'none':'');document.querySelectorAll('#dMap .ll').forEach(e=>e.style.display=ll?'':'none')}
+
+async function doImport(){const{data}=pend,g=id=>+$(id).value,ll=$('mMode').value==='ll',defK=g('mKei'),defT=$('mTy').value,name=$('mDs').value.trim()||pend.fname;
+ const ci=g('mName'),cx=g('mX'),cy=g('mY'),ca=g('mLat'),co=g('mLon'),ck=g('mKeiCol'),ch=g('mH'),ct=g('mTyCol');ls.set('lastKei',defK);
+ const pts=[];let bad=0;
+ for(const r of data){const nm=(r[ci]||'').trim();let p;
+  if(ll){const a=parseAng(r[ca]),o=parseAng(r[co]);if(a==null||o==null||Math.abs(a)>90){bad++;continue}p={lat:a,lon:o}}
+  else{const x=num(r[cx]),y=num(r[cy]);if(x==null||y==null){bad++;continue}const k=ck>=0?(parseKei(r[ck]||'')||defK):defK;const[a,o]=xy2ll(x,y,k);p={x,y,kei:k,lat:a,lon:o}}
+  if(!(p.lat>15&&p.lat<50&&p.lon>120&&p.lon<160)){bad++;continue}
+  p.name=nm||'(無名)';p.type=ct>=0?guessType(r[ct],defT):defT;if(ch>=0)p.h=z2h(r[ch]||'');pts.push(p)}
+ $('dMap').classList.remove('show');
+ if(!pts.length){toast('座標を読み取れませんでした。列や系の指定を確認してください',4000);return nextFile()}
+ let rep=0;if($('mRep').value==='1'){for(const d of S.ds.filter(d=>d.name===name)){await delDs(d.id);rep++}}
+ const ds={id:Date.now()+Math.random(),name,count:pts.length,date:new Date().toLocaleDateString('ja-JP'),pts};
+ await tx('readwrite',s=>s.put(ds));addDs(ds);
+ showUndo(ds,`${esc(name)}：${pts.length}点を${rep?'更新しました（古いデータと置き換え）':'読み込みました'}${bad?`（${bad}行は座標なしで除外）`:''}`);
+ const b=L.latLngBounds(pts.map(p=>[p.lat,p.lon]));if(!S.me||!b.pad(0.5).contains(S.me))map.fitBounds(b.pad(0.1));
+ render();drawPts();dsList();nextFile()}
+
+function addDs(ds){S.ds.push(ds);for(const p of ds.pts){p.dsName=ds.name;p.ds=ds.id;S.pts.push(p)}}
+function dsList(){$('dsList').innerHTML=S.ds.length?'<h3>自分で読み込んだデータ</h3><p class="note">違うデータを読み込んだときは、赤い「削除」を押してください（2回押すと削除）。</p>'+S.ds.map(d=>`<div class="ds"><div><b>${esc(d.name)}</b><br><small>${d.count}点・${esc(d.date)}・${[...new Set(d.pts.map(p=>p.type))].map(esc).join('/')}</small></div><span style="display:flex;gap:6px"><button class="btn" data-zoom="${d.id}">地図で見る</button><button class="btn del" data-del="${d.id}">削除</button></span></div>`).join(''):'<p class="note">まだデータがありません。</p>'}
+let undoT=null;
+function showUndo(ds,msg){const u=$('undo');$('undoMsg').innerHTML=msg+'<br><small>違うデータなら「取り消す」で削除できます</small>';u.style.display='flex';u.dataset.id=ds.id;clearTimeout(undoT);undoT=setTimeout(()=>u.style.display='none',12000)}
+async function delDs(id){await tx('readwrite',s=>s.delete(id));S.ds=S.ds.filter(d=>d.id!==id);S.pts=S.pts.filter(p=>p.ds!==id);if(S.target&&S.target.ds===id)S.target=null;dsList();render();drawPts()}
+
+
+
+/* ===== 地理院の基準点（電子基準点・三角点・水準点）をタイルで取得 ===== */
+const GT={done:new Set(),seen:new Set(),busy:0,on:ls.get('gsiOn',true)};
+function gsiType(k){return/電子/.test(k)?'電子基準点':/三角/.test(k)?'三角点':/水準/.test(k)?'水準点':'その他'}
+function gsiCheck(){if(!GT.on)return;const z=12,tx=lon=>Math.floor((lon+180)/360*4096),ty=lat=>Math.floor((1-Math.log(Math.tan(lat*R)+1/Math.cos(lat*R))/Math.PI)/2*4096);
+ const want=new Set();const add=(a,o,r)=>{for(let x=tx(o)-r;x<=tx(o)+r;x++)for(let y=ty(a)-r;y<=ty(a)+r;y++)want.add(x+'/'+y)};
+ if(S.me)add(S.me[0],S.me[1],1);
+ if(map.getZoom()>=11){const b=map.getBounds();for(let x=tx(b.getWest());x<=tx(b.getEast());x++)for(let y=ty(b.getNorth());y<=ty(b.getSouth());y++)want.add(x+'/'+y)}
+ for(const k of want){if(GT.done.has(k))continue;GT.done.add(k);GT.busy++;
+  fetch(`https://cyberjapandata.gsi.go.jp/xyz/cp/${z}/${k}.geojson`).then(r=>r.ok?r.json():{features:[]}).then(j=>{
+   for(const f of j.features||[]){const pr=f.properties,[o,a]=f.geometry.coordinates;const key=(pr['基準点コード']||'')+o+a;if(GT.seen.has(key))continue;GT.seen.add(key);
+    S.pts.push({type:gsiType(pr['基準点種別']),name:pr['点名']||pr['基準点コード'],lat:a,lon:o,sub:pr['基準点種別']+(pr['点番号']?'（'+pr['点番号']+'）':''),code:pr['基準点コード'],bad:pr['成果状態']&&pr['成果状態']!=='正常'?1:0,ds:'gsi',dsName:'国土地理院 基準点',gsi:1})}})
+  .catch(()=>GT.done.delete(k)).finally(()=>{if(--GT.busy===0){render();drawPts()}})}}
+/* ===== 収録データ（data/ フォルダ）===== */
+const PRE={idx:null,loaded:new Set(),busy:new Set(),mode:ls.get('preMode','auto')};
+async function preInit(manual){let idx=null;try{const r=await fetch('data/index.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;idx=await r.json()}catch(e){}
+ if(!idx){if(manual)toast('更新を確認できませんでした（通信を確認してください）');if(!PRE.idx){preList()}return}
+ const old=ls.get('preVer',null),changed=PRE.idx&&PRE.idx.version!==idx.version;
+ if(changed){preUnload()}PRE.idx=idx;ls.set('preVer',idx.version);
+ if(old&&old!==idx.version)toast(`収録データが新しくなりました（元データ ${idx.version}）`,5000);
+ else if(manual)toast(changed?'最新データに切り替えました':`収録データは最新です（元データ ${idx.version}）`,4000);
+ preList();preCheck();render();drawPts()}
+function preCheck(){if(!PRE.idx||PRE.mode==='off')return;const b=map.getBounds().pad(0.1);
+ for(const f of PRE.idx.files){if(PRE.loaded.has(f.id)||PRE.busy.has(f.id))continue;
+  const [s,w,nn,e]=f.bbox,fb=L.latLngBounds([s,w],[nn,e]);
+  const hit=PRE.mode==='all'||f.always||(map.getZoom()>=10&&fb.intersects(b))||(S.me&&fb.pad(0.05).contains(S.me));
+  if(hit)loadPre(f)}}
+async function loadPre(f){PRE.busy.add(f.id);preList();toast(`${f.name}のデータを読み込み中…（${f.count.toLocaleString()}点）`,6000);
+ try{const r=await fetch('data/'+f.file+'?v='+encodeURIComponent(PRE.idx.version||''));if(!r.ok)throw new Error(r.status);const t=await r.text();
+  const ln=t.split('\n');const id='pre:'+f.id;let k=0;
+  for(let i=1;i<ln.length;i++){const c=ln[i].split('\t');if(c.length<4)continue;
+   const p={type:c[0],name:c[1],lat:+c[2],lon:+c[3],ds:id,dsName:f.name,pre:1};
+   if(c[4]){p.kei=+c[4];p.x=+c[5];p.y=+c[6]}if(c[7])p.h=c[7];if(c[9])p.loc=(c[8]||'')+c[9];if(c[10])p.sub=c[10];if(c[11])p.date=c[11];if(c[12])p.bad=1;
+   S.pts.push(p);k++}
+  PRE.loaded.add(f.id);toast(`${f.name}：${k.toLocaleString()}点を読み込みました`)}
+ catch(e){toast(`${f.name}のデータを読み込めませんでした`)}
+ PRE.busy.delete(f.id);preList();render();drawPts()}
+function preUnload(){S.pts=S.pts.filter(p=>!p.pre);PRE.loaded.clear();if(S.target&&S.target.pre)S.target=null}
+function preList(){const el=$('preList');if(!el)return;
+ if(!PRE.idx){el.innerHTML='<p class="note">収録データが見つかりません（data/index.json）。</p>';return}
+ el.innerHTML=`<div class="grid2"><label>読み込み方<select id="preMode"><option value="auto">自動（地図の範囲の府県）</option><option value="all">すべて読み込む</option><option value="off">使わない</option></select></label></div>`+
+ PRE.idx.files.map(f=>`<div class="ds"><div><b>${esc(f.name)}</b><br><small>${f.count.toLocaleString()}点・${esc(f.note||'')}</small></div><small>${PRE.loaded.has(f.id)?'読込済':PRE.busy.has(f.id)?'読込中…':'未読込'}</small></div>`).join('')+
+ `<p class="note">元データの更新日：${esc(PRE.idx.version||'')}　出典：${esc(PRE.idx.source||'')}</p><p><button class="btn" id="preUpd">最新データを確認</button></p>`;
+ $('preUpd').onclick=async()=>{$('preUpd').textContent='確認中…';await preInit(true);GT.done.clear();GT.seen.clear();S.pts=S.pts.filter(p=>!p.gsi);gsiCheck()};$('preMode').value=PRE.mode;$('preMode').onchange=e=>{PRE.mode=e.target.value;ls.set('preMode',PRE.mode);if(PRE.mode==='off'){preUnload();render();drawPts()}preCheck();preList()}}
+/* ===== イベント ===== */
+$('bBg').onclick=()=>{$('bgl').innerHTML=BG.map(([n],i)=>`<button data-bg="${i}" class="${i===bgi?'cur':''}">${n}</button>`).join('');$('dBg').classList.add('show')};
+$('bgl').onclick=e=>{const b=e.target.closest('[data-bg]');if(!b)return;map.removeLayer(BG[bgi][1]);bgi=+b.dataset.bg;BG[bgi][1].addTo(map);ls.set('bg',bgi);$('dBg').classList.remove('show')};
+$('bData').onclick=()=>{dsList();$('dData').classList.add('show')};
+document.querySelectorAll('.dlg').forEach(d=>d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]')){d.classList.remove('show');if(d.id==='dMap')nextFile()}}));
+$('file').onchange=e=>{$('dData').classList.remove('show');onFiles([...e.target.files]);e.target.value=''};
+$('file2').onchange=e=>{onFiles([...e.target.files]);e.target.value=''};
+{let dc=0;const dp=$('drop');addEventListener('dragenter',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){dc++;dp.style.display='grid'}});
+ addEventListener('dragleave',()=>{if(--dc<=0){dc=0;dp.style.display='none'}});addEventListener('dragover',e=>e.preventDefault());
+ addEventListener('drop',e=>{e.preventDefault();dc=0;dp.style.display='none';const f=[...(e.dataTransfer?.files||[])].filter(f=>/\.(csv|txt|sim|kml|kmz)$/i.test(f.name));if(f.length)onFiles(f);else toast('CSV・SIMA・KML・KMZ のファイルを入れてください')})}
+$('mMode').onchange=modeVis;$('mOk').onclick=doImport;
+$('dsList').onclick=e=>{const z=e.target.closest('[data-zoom]');if(z){const d=S.ds.find(d=>String(d.id)===z.dataset.zoom);if(d){$('dData').classList.remove('show');map.fitBounds(L.latLngBounds(d.pts.map(p=>[p.lat,p.lon])).pad(0.2))}return}
+ const b=e.target.closest('[data-del]');if(!b)return;if(b.dataset.sure){const d=S.ds.find(d=>String(d.id)===b.dataset.del);delDs(d.id).then(()=>toast(`${d.name} を削除しました`))}else{b.dataset.sure=1;b.textContent='もう一度押すと削除';}};
+$('undoBtn').onclick=async()=>{const u=$('undo'),d=S.ds.find(d=>String(d.id)===u.dataset.id);u.style.display='none';if(d){await delDs(d.id);toast(`${d.name} の読み込みを取り消しました`)}};
+$('bClear').onclick=async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='もう一度押すと全て削除';return}for(const d of [...S.ds])await delDs(d.id);b.dataset.sure='';b.textContent='読み込んだデータを全て削除';toast('読み込んだデータを全て削除しました')};
+$('keiSel').innerHTML='<option value="0">自動（最寄りの点の系）</option>'+ROMA.slice(1).map((r,i)=>`<option value="${i+1}">${r}系</option>`).join('');$('keiSel').value=String(S.kei);
+$('keiSel').onchange=e=>{S.kei=+e.target.value;ls.set('kei',S.kei);render()};
+$('gsiSel').value=GT.on?'1':'0';$('gsiSel').onchange=e=>{GT.on=e.target.value==='1';ls.set('gsiOn',GT.on);if(!GT.on){S.pts=S.pts.filter(p=>!p.gsi);GT.done.clear();GT.seen.clear();if(S.target&&S.target.gsi)unselect()}else gsiCheck();render();drawPts()};
+$('nSel').value=String(S.nList);$('nSel').onchange=e=>{S.nList=+e.target.value;ls.set('n',S.nList);render()};
+$('q').oninput=e=>{S.q=e.target.value;if(S.target)unselect();else render();
+ const q=S.q.trim().toLowerCase();if(q&&!S.me){const p=S.pts.find(p=>p.name.toLowerCase().includes(q));if(p)map.setView([p.lat,p.lon],17)}};
+$('chips').onclick=e=>{const c=e.target.closest('[data-t]');if(!c)return;const t=c.dataset.t;S.off.has(t)?S.off.delete(t):S.off.add(t);ls.set('off',[...S.off]);render();drawPts()};
+$('list').onclick=e=>{const r=e.target.closest('[data-i]');if(r)return select(S.rows[+r.dataset.i].p);
+ if(e.target.id==='nBack')unselect();
+ if(e.target.id==='nDel'){const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='もう一度押すと削除';return}const id=S.target.ds,nm=S.target.dsName;lineL.clearLayers();delDs(id).then(()=>toast(`${nm} を削除しました`));return}
+ if(e.target.id==='nCopy'){const p=S.target,k=p.kei||curKei(),xy=p.x!=null&&p.kei?[p.x,p.y]:ll2xy(p.lat,p.lon,k);
+  const t=`${p.name}\t${ROMA[k]}系\tX=${xy[0].toFixed(3)}\tY=${xy[1].toFixed(3)}\t${p.lat.toFixed(8)},${p.lon.toFixed(8)}`;
+  navigator.clipboard.writeText(t).then(()=>toast('座標をコピーしました'),()=>toast(t,6000))}};
+$('bMin').onclick=()=>{S.min=!S.min;render()};
+$('bLoc').onclick=()=>{if(S.me)centerOn(S.me,Math.max(map.getZoom(),17));else toast('現在地を取得中です')};
+$('bFollow').onclick=()=>{S.follow=!S.follow;ls.set('follow',S.follow);fabState();if(S.follow&&S.me)centerOn(S.me)};
+$('bCmp').onclick=toggleCmp;
+$('bMs').onclick=()=>msToggle(!MS.on);
+$('ms').onclick=e=>{const id=e.target.id;if(id==='msUndo'){MS.pts.pop();drawMs();render()}else if(id==='msClr'){MS.pts=[];drawMs();render()}else if(id==='msEnd')msToggle(false);else if(id==='msMe'&&S.me)msAdd(S.me[0],S.me[1],'現在地')};
+addEventListener('resize',topOffset);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-(window.__lastChk||0)>6*3600e3){window.__lastChk=Date.now();preInit()}});
+
+/* ===== 起動 ===== */
+(async()=>{topOffset();fabState();await idb();const all=await tx('readonly',s=>s.getAll());(all||[]).sort((a,b)=>a.id-b.id).forEach(addDs);render();drawPts();startGeo();window.__lastChk=Date.now();preInit();gsiCheck()})();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.__kjs={xy2ll,ll2xy,distBear,parseKei,parseAng};
+}
+</script>
+</body>
+</html>
