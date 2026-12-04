@@ -1,16 +1,19 @@
 点の記くん　GitHub Pages への置き方
 
-【アップロードするもの】
+【アップロードするもの】（このフォルダの中身すべて）
   index.html / manifest.webmanifest / sw.js / icon-192.png / icon-512.png
-  data フォルダ / scripts フォルダ / .github フォルダ
+  data フォルダ / mydata フォルダ / scripts フォルダ / .github フォルダ
 
-1. GitHub で新しいリポジトリを作る（公開=Public）
-2. 「Add file」→「Upload files」に、このフォルダの中身をまとめてドラッグ
-   ※ .github フォルダが入らない場合は、「Add file」→「Create new file」で
-     ファイル名に .github/workflows/update-data.yml と入力し、
-     .github/workflows/update-data.yml の中身を貼り付けて保存してください
-3. 「Commit changes」を押す
-4. 「Settings」→「Pages」で Branch を main ／ (root) にして「Save」
-5. 数分後に出るURLを Android の Chrome で開き、
-   右上の「︙」→「ホーム画面に追加」（または「アプリをインストール」）
-6. 「Actions」タブ →「基準点データ更新」→「Run workflow」で一度動かす（毎月自動更新の確認）
+1. GitHub のリポジトリで「Add file」→「Upload files」に、中身をまとめてドラッグして「Commit changes」
+   ※ .github フォルダが入らない場合は「Add file」→「Create new file」で、次の2つを作って中身を貼り付け
+       .github/workflows/update-data.yml   （収録データの毎月更新）
+       .github/workflows/build-mydata.yml  （組み込みデータの自動変換）
+2. 「Settings」→「Pages」で Branch を main ／ (root) にして「Save」
+3. 表示されたURLを Android の Chrome で開き、「︙」→「ホーム画面に追加」
+
+【自分のデータを最初から組み込む】
+・GitHub の mydata フォルダを開き、「Add file」→「Upload files」で SIMA・CSV・KML・KMZ を入れて「Commit changes」
+・数分後、「Actions」タブで「組み込みデータ更新」に緑のチェックが付けば完了。アプリを開くと自動で入っています
+・消したいときは、mydata フォルダでそのファイルを開き、右上の「…」→「Delete file」→「Commit changes」
+・同じ名前のファイルをアップロードすれば上書き（更新）になります
+・系は、ファイル名に「6系」などを入れるか、mydata/settings.json の default_kei（初期値6）で決まります

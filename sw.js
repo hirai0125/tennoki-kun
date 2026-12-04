@@ -1,5 +1,5 @@
 // 点の記くん：オフラインでも起動できるようにするための仕組み
-const APP = 'tennoki-app-v4', DATA = 'tennoki-data', TILE = 'tennoki-tiles';
+const APP = 'tennoki-app-v9', DATA = 'tennoki-data', TILE = 'tennoki-tiles';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
