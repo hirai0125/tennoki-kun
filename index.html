@@ -60,7 +60,7 @@ button,select,input{font:inherit;color:inherit}
 .chip.off{opacity:.4;border-style:dashed}
 .msn{width:26px;height:26px;border-radius:50%;background:#d81b60;color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
 .msl{transform:translate(-50%,-50%);display:inline-block;background:#fff;color:#d81b60;border:2px solid #d81b60;border-radius:8px;padding:1px 6px;font-weight:700;font-size:13px;white-space:nowrap}
-#ms{flex:none}.sheet.msm{max-height:70vh}.sheet.msm .list{min-height:110px}.sheet.min #ms{display:none}.msbox{border:2px solid #d81b60;border-radius:12px;padding:8px;margin:6px 0;background:#fff5f8}
+#ms{flex:none}.sheet.msm{max-height:58vh}.sheet.msm .chips{display:none}.sheet.msm .list{min-height:110px}.sheet.min #ms{display:none}.msbox{border:2px solid #d81b60;border-radius:12px;padding:8px;margin:6px 0;background:#fff5f8}
 .mshd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}.mshd b{color:#d81b60}
 .mst{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}.mst th,.mst td{border-bottom:1px solid #f3c4d4;padding:3px 4px;text-align:left;vertical-align:top}
 .mst .r{text-align:right;white-space:nowrap}.mst small{display:block;color:var(--sub);font-size:11px}.msbox .scroll{max-height:20vh;overflow:auto}
@@ -69,7 +69,7 @@ button,select,input{font:inherit;color:inherit}
 .undo .btn{min-height:40px;background:#ffd24a;border-color:#ffd24a;color:#222}
 .btn.del{background:#c62828;border-color:#c62828;color:#fff}
 .pop{font:14px/1.45 "BIZ UDPGothic",sans-serif;min-width:200px}.pop .pt{margin-bottom:4px}.pop table{border-collapse:collapse;width:100%}.pop th{text-align:left;color:var(--sub);font-weight:400;padding:1px 8px 1px 0;white-space:nowrap;vertical-align:top}.pop td{font-variant-numeric:tabular-nums}
-.pop .pa{display:flex;gap:6px;margin-top:8px}.pop .btn{min-height:40px;padding:0 10px;font-size:14px}.pop .btn.pri{color:#fff}
+.pop .pa{display:flex;gap:6px;margin-top:8px}.pop .btn{min-height:40px;padding:0 10px;font-size:14px}.pop .btn.pri{color:#fff}.pop .btn.ms1{background:#d81b60;border-color:#d81b60;color:#fff}.pop .pa{flex-wrap:wrap}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px}
 .vk{display:flex;align-items:center;gap:8px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:15px;cursor:pointer}
 .vk input{width:22px;height:22px}.vk i{width:14px;height:14px;border-radius:50%}.vk small{margin-left:auto;color:var(--sub)}
@@ -288,7 +288,7 @@ const ptLayer=L.layerGroup().addTo(map),lineL=L.layerGroup().addTo(map);
 let meM=null,accC=null;
 function centerOn(ll,z){const off=($('sheet').offsetHeight-(document.querySelector('.top').offsetHeight))/2;const zz=z??map.getZoom();const pt=map.project(ll,zz).add([0,off]);map.setView(map.unproject(pt,zz),zz,{animate:false})}
 map.on('moveend',()=>{const c=map.getCenter();ls.set('view',[c.lat,c.lng]);ls.set('zoom',map.getZoom());drawPts();if(typeof preCheck==='function'){preCheck();gsiCheck()}if(EX.on&&EX.mode==='view')render()});
-map.on('click',e=>{if(MS.on)msAdd(e.latlng.lat,e.latlng.lng);else if(EX.on&&EX.mode!=='view'&&!EX.done)exAdd(e.latlng)});
+map.on('click',e=>{if(MS.on)msAdd(e.latlng.lat,e.latlng.lng);else if(EX.on){if(EX.mode!=='view'&&!EX.done)exAdd(e.latlng)}else openPop({name:'地図上の点',type:'',lat:e.latlng.lat,lon:e.latlng.lng,free:1})});
 map.on('dragstart',()=>{if(S.follow){S.follow=false;ls.set('follow',false);fabState()}});
 
 function topOffset(){if($('lg'))$('lg').style.top=(document.querySelector('.top').offsetHeight+8)+'px';document.querySelectorAll('.leaflet-top').forEach(e=>e.style.top=(document.querySelector('.top').offsetHeight+6)+'px');$('fab').style.top=(document.querySelector('.top').offsetHeight+12)+'px'}
@@ -302,17 +302,18 @@ function drawPts(){ptLayer.clearLayers();const b=map.getBounds().pad(0.2),z=map.
 let popP=null;
 function pXY(p){const k=p.kei||curKei();return{k,xy:p.x!=null&&p.kei?[+p.x,+p.y]:ll2xy(p.lat,p.lon,k)}}
 let popMin=null;
-map.on('popupclose',()=>{if(popMin===false){S.min=false;render()}popMin=null});
+map.on('popupopen',()=>{$('lg').style.visibility='hidden'});
+map.on('popupclose',()=>{$('lg').style.visibility='';if(popMin===false){S.min=false;render()}popMin=null});
 function openPop(p){popP=p;if(popMin===null){popMin=S.min;if(!S.min){S.min=true;render()}}const{k,xy}=pXY(p);const O=origin();let dl='';
  if(O){const[d,b]=distBear(O.ll[0],O.ll[1],p.lat,p.lon);dl=`<tr><th>${O.pin?'起点':'現在地'}から</th><td>${fmtM(d)}　${dir16(b)} ${b.toFixed(1)}°</td></tr>`}
- const h=`<div class="pop"><div class="pt"><b>${esc(p.name)}</b> <span class="ty" style="background:${TCOL[p.type]}">${esc(p.type)}</span>${p.bad?' <b style="color:#c00">成果不良</b>':''}</div>
+ const h=`<div class="pop"><div class="pt"><b>${esc(p.name)}</b> ${p.free?'':`<span class="ty" style="background:${TCOL[p.type]}">${esc(p.type)}</span>`}${p.bad?' <b style="color:#c00">成果不良</b>':''}</div>
  <table><tr><th>${ROMA[k]}系 X</th><td>${xy[0].toFixed(3)}</td></tr><tr><th>${ROMA[k]}系 Y</th><td>${xy[1].toFixed(3)}</td></tr>${p.h!=null&&p.h!==''?`<tr><th>標高</th><td>${esc(p.h)}</td></tr>`:''}
- <tr><th>緯度</th><td>${dms(p.lat)}</td></tr><tr><th>経度</th><td>${dms(p.lon)}</td></tr>${dl}${p.loc?`<tr><th>所在地</th><td>${esc(p.loc)}</td></tr>`:''}${p.sub?`<tr><th>区分</th><td>${esc(p.sub)}</td></tr>`:''}<tr><th>データ</th><td>${esc(p.dsName)}</td></tr></table>
- <div class="pa"><button class="btn pri" data-pa="nav">ここへ案内</button><button class="btn" data-pa="copy">座標コピー</button></div></div>`;
+ <tr><th>緯度</th><td>${dms(p.lat)}</td></tr><tr><th>経度</th><td>${dms(p.lon)}</td></tr>${dl}${p.loc?`<tr><th>所在地</th><td>${esc(p.loc)}</td></tr>`:''}${p.sub?`<tr><th>区分</th><td>${esc(p.sub)}</td></tr>`:''}${p.free?'':`<tr><th>データ</th><td>${esc(p.dsName)}</td></tr>`}</table>
+ <div class="pa">${p.free?'':'<button class="btn pri" data-pa="nav">ここへ案内</button>'}<button class="btn ms1" data-pa="ms">ここから計測</button><button class="btn" data-pa="copy">座標コピー</button></div></div>`;
  L.popup({maxWidth:240,autoPanPaddingTopLeft:[50,document.querySelector('.top').offsetHeight+10],autoPanPaddingBottomRight:[124,$('sheet').offsetHeight+10]}).setLatLng([p.lat,p.lon]).setContent(h).openOn(map)}
 function copyPt(p){const{k,xy}=pXY(p);const t=`${p.name}\t${ROMA[k]}系\tX=${xy[0].toFixed(3)}\tY=${xy[1].toFixed(3)}${p.h?`\tH=${p.h}`:''}\t${p.lat.toFixed(8)},${p.lon.toFixed(8)}`;
  navigator.clipboard.writeText(t).then(()=>toast('座標をコピーしました'),()=>toast(t,6000))}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b||!popP)return;if(b.dataset.pa==='nav'){map.closePopup();select(popP)}else copyPt(popP)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b||!popP)return;if(b.dataset.pa==='nav'){map.closePopup();select(popP)}else if(b.dataset.pa==='ms'){const q=popP;map.closePopup();msToggle(true);msAdd(q.lat,q.lon,q.free?'起点':q.name,q.free?null:q);toast('ここを起点にしました。次の点をタップしてください',3000)}else copyPt(popP)});
 /* ===== 表示の切り替え ===== */
 function visList(){const cnt={};for(const p of S.pts)cnt[p.type]=(cnt[p.type]||0)+1;
  const groups=[];if(S.pts.some(p=>p.gsi))groups.push(['gsi','国土地理院 基準点（電子基準点・三角点・水準点）']);
@@ -417,7 +418,7 @@ function hereLine(){const O=origin();if(!O)return'';const k=curKei(),[x,y]=ll2xy
  if(O.pin)return`<b>起点：${esc(O.name)}</b>　${ROMA[k]}系 X=${x.toFixed(2)} Y=${y.toFixed(2)}`;
  return`<b>現在地</b> 精度±${S.acc.toFixed(0)}m　${ROMA[k]}系 X=${x.toFixed(2)} Y=${y.toFixed(2)}${S.heading!=null?`　向き ${S.heading.toFixed(0)}°`:''}`}
 
-function render(){requestAnimationFrame(()=>window.lgFit&&lgFit());const sh=$('sheet');sh.classList.toggle('min',S.min);sh.classList.toggle('msm',MS.on);sh.classList.toggle('pick',EX.on);$('lg').style.display=EX.on?'none':'';$('bMin').textContent=S.min?'▲':'▼';
+function render(){requestAnimationFrame(()=>window.lgFit&&lgFit());const sh=$('sheet');sh.classList.toggle('min',S.min);sh.classList.toggle('msm',MS.on);sh.classList.toggle('pick',EX.on);$('lg').style.display=(EX.on||MS.on)?'none':'';$('bMin').textContent=S.min?'▲':'▼';
  if(S.target)return renderNav();
  $('here').innerHTML=origin()?hereLine():'位置を取得しています…';$('ms').innerHTML=EX.on?exPanel():msPanel();
  const cnt={};for(const p of S.pts)cnt[p.type]=(cnt[p.type]||0)+1;$('chips').innerHTML=TYPES.map(([t,c])=>{const k=cnt[t]||0;return k?`<button class="chip${S.off.has(t)?' off':''}" style="--c:${c}" data-t="${t}"><i></i>${t} ${k}</button>`:''}).join('');
